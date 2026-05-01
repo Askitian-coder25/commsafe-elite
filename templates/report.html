@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Report Incident — CommSafe{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+    .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+    #picker-map { height: 350px; border-radius: 14px; border: 1px solid var(--border); margin-top: 8px; }
+    .loc-info { background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.2); padding: 12px; border-radius: 10px; margin-top: 12px; font-size: 0.8rem; color: var(--blue); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in">
+    <h2>Report an Incident</h2>
+    <p>Provide details to alert the community and authorities</p>
+</div>
+
+<form method="POST" enctype="multipart/form-data">
+    <div class="report-grid">
+        <div class="card glass animate-in" style="animation-delay: 0.1s;">
+            <h3 style="font-family: var(--font-head); font-size: 1rem; margin-bottom: 20px;">Incident Details</h3>
+            
+            <div class="form-group">
+                <label for="title">Short Title</label>
+                <input type="text" id="title" name="title" required placeholder="e.g. Suspicious vehicle spotted">
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="category">Category</label>
+                    <select id="category" name="category" required>
+                        <option value="theft">Theft / Robbery</option>
+                        <option value="fire">Fire</option>
+                        <option value="assault">Assault</option>
+                        <option value="suspicious">Suspicious Activity</option>
+                        <option value="other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="priority">Priority Level</label>
+                    <select id="priority" name="priority" required>
+                        <option value="low">Low</option>
+                        <option value="medium" selected>Medium</option>
+                        <option value="high">High (Urgent)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="description">Detailed Description</label>
+                <textarea id="description" name="description" required placeholder="Describe what happened, suspects, etc."></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="photo">Upload Photo (Optional)</label>
+                <input type="file" id="photo" name="photo" accept="image/*" style="padding: 8px;">
+            </div>
+        </div>
+
+        <div class="card glass animate-in" style="animation-delay: 0.2s;">
+            <h3 style="font-family: var(--font-head); font-size: 1rem; margin-bottom: 20px;">Location</h3>
+            
+            <div class="form-group">
+                <label for="location">Area / Landmark Name</label>
+                <input type="text" id="location" name="location" required placeholder="e.g. Near the main gate, East Legon">
+            </div>
+
+            <label style="font-size: 0.8rem; color: var(--muted);">Pin on Map</label>
+            <div id="picker-map"></div>
+            
+            <input type="hidden" name="latitude" id="lat">
+            <input type="hidden" name="longitude" id="lng">
+
+            <div class="loc-info">
+                <i class="fas fa-location-dot"></i> Click on the map to set the exact coordinates.
+            </div>
+
+            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 14px; margin-top: 24px;">
+                Submit Report & Broadcast Alert <i class="fas fa-paper-plane"></i>
+            </button>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    var map = L.map('picker-map').setView([5.6037, -0.1870], 13);
+    
+    var darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO'
+    }).addTo(map);
+
+    var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Esri'
+    });
+
+    var baseMaps = { "Dark": darkLayer, "Satellite": satelliteLayer };
+    L.control.layers(baseMaps).addTo(map);
+
+    var marker;
+
+    map.on('click', function(e) {
+        if (marker) map.removeLayer(marker);
+        marker = L.marker(e.latlng).addTo(map);
+        document.getElementById('lat').value = e.latlng.lat;
+        document.getElementById('lng').value = e.latlng.lng;
+    });
+
+    // Try to get user's location
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(pos) {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            map.setView([lat, lng], 15);
+            
+            if (marker) map.removeLayer(marker);
+            marker = L.marker([lat, lng]).addTo(map);
+            
+            document.getElementById('lat').value = lat;
+            document.getElementById('lng').value = lng;
+
+            // Reverse Geocoding (Convert coordinates to address)
+            fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.display_name) {
+                        // Use a shorter version of the address if possible
+                        const address = data.address.road || data.address.suburb || data.address.city || data.display_name;
+                        document.getElementById('location').value = address;
+                    }
+                })
+                .catch(err => console.log("Geocoding failed:", err));
+        });
+    }
+</script>
+{% endblock %}

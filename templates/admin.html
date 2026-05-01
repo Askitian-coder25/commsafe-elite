@@ -1,0 +1,198 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Panel — CommSafe{% endblock %}
+
+{% block content %}
+<div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
+    <div>
+        <h2>Admin Management</h2>
+        <p>Manage community incidents and member permissions</p>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center;">
+        <form action="{{ url_for('admin_broadcast') }}" method="POST" style="display: flex; gap: 8px;">
+            <input type="text" name="message" placeholder="Broadcast to all..." style="padding: 10px; border-radius: 8px; font-size: 0.8rem;">
+            <button type="submit" class="btn btn-primary btn-sm">Broadcast</button>
+        </form>
+        <a href="{{ url_for('send_weekly_now') }}" class="btn btn-secondary">
+            <i class="fas fa-paper-plane"></i> Weekly Report
+        </a>
+    </div>
+</div>
+
+<!-- Feature 13: Timeline Metrics -->
+<div class="stats-row animate-in" style="margin-bottom: 32px;">
+    <div class="stat-card glass">
+        <div class="stat-label">Total Verified</div>
+        <div class="stat-value">{{ incidents|selectattr('status','equalto','verified')|list|length }}</div>
+    </div>
+    <div class="stat-card glass">
+        <div class="stat-label">Resolved Today</div>
+        <div class="stat-value">{{ incidents|selectattr('status','equalto','resolved')|list|length }}</div>
+    </div>
+</div>
+
+<div class="card glass animate-in" style="margin-bottom: 32px;">
+    <h3 style="font-family: var(--font-head); font-weight: 700; margin-bottom: 20px;">Incident Verification</h3>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Incident</th>
+                    <th>Priority</th>
+                    <th>Current Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inc in incidents %}
+                <tr>
+                    <td>#{{ inc.id }}</td>
+                    <td>
+                        <div style="font-weight: 600;">{{ inc.title }}</div>
+                        <div style="font-size: 0.75rem; color: var(--muted);">{{ inc.location }}</div>
+                    </td>
+                    <td><span class="badge badge-{{ inc.priority }}">{{ inc.priority }}</span></td>
+                    <td><span class="badge badge-{{ inc.status }}">{{ inc.status }}</span></td>
+                    <td>
+                        <div style="display: flex; gap: 6px;">
+                            <a href="{{ url_for('update_status', id=inc.id, status='verified') }}" class="btn btn-secondary btn-sm" title="Mark Verified">
+                                <i class="fas fa-check"></i>
+                            </a>
+                            <a href="{{ url_for('update_status', id=inc.id, status='resolved') }}" class="btn btn-green btn-sm" title="Mark Resolved">
+                                <i class="fas fa-flag-checkered"></i>
+                            </a>
+                            <a href="{{ url_for('delete_incident', id=inc.id) }}" class="btn btn-secondary btn-sm" style="color: var(--accent)" onclick="return confirm('Delete this incident forever?')">
+                                <i class="fas fa-trash-can"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Feature 4: ID Verification Review -->
+<div class="card glass animate-in" style="margin-bottom: 32px; animation-delay: 0.1s;">
+    <h3 style="font-family: var(--font-head); font-weight: 700; margin-bottom: 20px;"><i class="fas fa-id-card"></i> ID Verification Requests</h3>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Member</th>
+                    <th>ID Photo</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users if u.id_status == 'pending' %}
+                <tr>
+                    <td style="font-weight: 600;">@{{ u.username }}</td>
+                    <td><a href="#" onclick="openLightbox('{{ url_for('static', filename='uploads/' + u.id_card_photo) }}')">View ID</a></td>
+                    <td>
+                        <a href="{{ url_for('admin_verify_id', id=u.id, status='approved') }}" class="btn btn-green btn-sm">Approve</a>
+                        <a href="{{ url_for('admin_verify_id', id=u.id, status='rejected') }}" class="btn btn-primary btn-sm">Reject</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card glass animate-in" style="animation-delay: 0.2s;">
+    <h3 style="font-family: var(--font-head); font-weight: 700; margin-bottom: 20px;">Member Management</h3>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Username</th>
+                    <th>Full Name</th>
+                    <th>Phone</th>
+                    <th>Role</th>
+                    <th>Joined</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td style="font-weight: 600;">@{{ user.username }}</td>
+                    <td>{{ user.full_name }}</td>
+                    <td>{{ user.phone }}</td>
+                    <td><span class="role-badge">{{ user.role }}</span></td>
+                    <td style="color: var(--muted); font-size: 0.75rem;">{{ user.joined.strftime('%d %b %Y') }}</td>
+                    <td>
+                        <div style="display: flex; gap: 6px;">
+                            {% if user.id != current_user.id %}
+                            <a href="{{ url_for('promote_user', id=user.id) }}" class="btn btn-secondary btn-sm" title="Toggle Admin">
+                                <i class="fas fa-shield-halved"></i>
+                            </a>
+                            {% endif %}
+                            <a href="{{ url_for('toggle_verify', id=user.id) }}" class="btn btn-secondary btn-sm" style="color: {% if user.is_verified %}var(--blue){% else %}var(--muted){% endif %}" title="Toggle Verification">
+                                <i class="fas fa-circle-check"></i>
+                            </a>
+                            <button onclick="viewLogs({{ user.id }}, '{{ user.username }}')" class="btn btn-secondary btn-sm" title="View Activity History">
+                                <i class="fas fa-history"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+    <div id="log-modal" class="lightbox-overlay" onclick="this.style.display='none'">
+        <div class="card glass" style="width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto;" onclick="event.stopPropagation()">
+            <h3 id="log-title" style="margin-bottom: 20px;">Activity History</h3>
+            <div id="log-content"></div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function viewLogs(id, username) {
+        document.getElementById('log-title').innerText = `Activity History: @${username}`;
+        document.getElementById('log-content').innerHTML = '<p style="padding:20px; text-align:center;">Loading history...</p>';
+        document.getElementById('log-modal').style.display = 'flex';
+        
+        fetch(`/api/admin/user_logs/${id}`)
+            .then(res => res.json())
+            .then(logs => {
+                const container = document.getElementById('log-content');
+                container.innerHTML = '';
+                if (logs.length === 0) {
+                    container.innerHTML = '<p style="padding:20px; text-align:center; color:var(--muted);">No activity recorded yet.</p>';
+                    return;
+                }
+                logs.forEach(l => {
+                    const div = document.createElement('div');
+                    div.style = "padding:12px; border-bottom:1px solid var(--border);";
+                    div.innerHTML = `
+                        <div style="font-size:0.85rem;">${l.action}</div>
+                        <div style="font-size:0.7rem; color:var(--muted);">${l.time}</div>
+                    `;
+                    container.appendChild(div);
+                });
+            });
+    }
+
+    window.addEventListener('load', () => {
+        const flashes = document.querySelectorAll('.flash.success');
+        flashes.forEach(f => {
+            if (f.innerText.toLowerCase().includes('resolved')) {
+                confetti({
+                    particleCount: 150,
+                    spread: 70,
+                    origin: { y: 0.6 },
+                    colors: ['#2ecc71', '#3498db', '#e94560']
+                });
+            }
+        });
+    });
+</script>
+{% endblock %}

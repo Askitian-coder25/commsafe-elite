@@ -1,0 +1,545 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — CommSafe{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://leaflet.github.io/Leaflet.heat/dist/leaflet-heat.js"></script>
+<style>
+    #map { height: 550px; border-radius: 20px; border: 1px solid var(--border); margin-bottom: 28px; z-index: 1; box-shadow: 0 15px 35px rgba(0,0,0,0.2); }
+    .incident-list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+
+    /* Panic Button Styles */
+    .panic-btn {
+        position: fixed; bottom: 30px; right: 30px; width: 90px; height: 90px;
+        background: #e94560; color: white; border-radius: 50%; border: none;
+        box-shadow: 0 10px 30px rgba(233, 69, 96, 0.6); z-index: 1001; cursor: pointer;
+        display: flex; flex-direction: column; align-items: center; justify-content: center;
+        transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        animation: panic-pulse 2s infinite;
+    }
+    @keyframes panic-pulse {
+        0% { box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.7); }
+        70% { box-shadow: 0 0 0 20px rgba(233, 69, 96, 0); }
+        100% { box-shadow: 0 0 0 0 rgba(233, 69, 96, 0); }
+    }
+    .panic-btn:hover { transform: scale(1.1); background: #ff4d6d; }
+    .panic-btn i { font-size: 2rem; margin-bottom: 4px; }
+    .panic-btn span { font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 1px; }
+
+    /* Messenger Pro Styles */
+    .dashboard-grid { display: grid; grid-template-columns: 3fr 1fr; gap: 24px; min-height: 550px; margin-bottom: 40px; }
+    @media (max-width: 1200px) { .dashboard-grid { grid-template-columns: 1fr; } }
+    
+    .chat-card { height: 550px; display: flex; flex-direction: column; background: var(--card); border-radius: 20px; border: 1px solid var(--border); overflow: hidden; position: relative; }
+    .chat-header { padding: 18px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.02); }
+    .chat-status { font-size: 0.65rem; color: var(--green); display: flex; align-items: center; gap: 5px; text-transform: uppercase; font-weight: 700; }
+    .chat-status::before { content: ''; width: 8px; height: 8px; background: var(--green); border-radius: 50%; box-shadow: 0 0 8px var(--green); }
+    
+    .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+    .chat-input-area { padding: 18px; border-top: 1px solid var(--border); display: flex; gap: 12px; background: rgba(255,255,255,0.02); }
+    
+    .message { max-width: 85%; display: flex; gap: 10px; animation: msgIn 0.3s ease; }
+    @keyframes msgIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    
+    .msg-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--card2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 800; color: var(--blue); flex-shrink: 0; }
+    .msg-content { padding: 10px 14px; border-radius: 14px; font-size: 0.88rem; line-height: 1.5; position: relative; }
+    
+    .message.others .msg-content { background: var(--card2); border-top-left-radius: 2px; }
+    .message.mine { align-self: flex-end; flex-direction: row-reverse; }
+    .message.mine .msg-content { background: var(--blue); color: white; border-top-right-radius: 2px; }
+    .message.mine .msg-avatar { background: var(--accent); color: white; border-color: transparent; }
+
+    .msg-user { font-size: 0.65rem; font-weight: 700; margin-bottom: 4px; display: block; opacity: 0.6; }
+    .message.mine .msg-user { text-align: right; }
+    .msg-time { font-size: 0.6rem; opacity: 0.5; margin-top: 4px; display: block; }
+    .message.mine .msg-time { color: rgba(255,255,255,0.7); }
+
+    /* AI & Map Controls */
+    .ai-banner { background: rgba(233, 69, 96, 0.1); border: 1px solid var(--accent); color: var(--accent); padding: 8px 15px; border-radius: 8px; font-size: 0.75rem; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+    .map-controls { position: absolute; top: 20px; right: 20px; z-index: 1000; background: var(--card); padding: 5px; border-radius: 10px; border: 1px solid var(--border); display: flex; gap: 5px; }
+    .map-theme-btn { padding: 6px 12px; font-size: 0.7rem; border-radius: 6px; cursor: pointer; border: none; background: transparent; color: var(--muted); font-weight: 700; }
+    .map-theme-btn.active { background: var(--blue); color: white; }
+
+    /* Custom Scrollbar */
+    .chat-messages::-webkit-scrollbar { width: 4px; }
+    .chat-messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+    /* Radius Alert Notification */
+    .radius-popup {
+        position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+        background: #e94560; color: white; padding: 15px 25px; border-radius: 50px;
+        z-index: 9999; box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+        display: none; align-items: center; gap: 15px; animation: slideInDown 0.5s;
+    }
+    @keyframes slideInDown { from { top: -100px; } to { top: 20px; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header animate-in" style="animation-delay: 0.1s;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div>
+            <h2>Community Dashboard</h2>
+            <p>Real-time safety overview and incident reporting</p>
+        </div>
+        <div class="glass" style="padding: 12px 20px; border-radius: 12px; max-width: 450px; display: flex; align-items: center; gap: 20px;">
+            <div id="weather-widget" style="text-align: center; border-right: 1px solid var(--border); padding-right: 15px;">
+                <div style="font-size: 1.5rem; color: var(--accent2);"><i class="fas fa-sun"></i></div>
+                <div style="font-weight: 800; font-size: 1rem;">28°C</div>
+                <div style="font-size: 0.6rem; color: var(--muted); text-transform: uppercase;">Clear Sky</div>
+            </div>
+            <div>
+                <div style="font-size: 0.75rem; font-weight: 800; color: var(--blue); margin-bottom: 4px; text-transform: uppercase;">✨ Safety AI Status</div>
+                <p style="font-size: 0.75rem; color: var(--text); margin: 0; opacity: 0.8; line-height: 1.3;">
+                    Neighborhood is currently <strong>SAFE</strong>. No high-priority alerts in the last 6 hours.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="stats-row">
+    <div class="stat-card glass animate-in" style="animation-delay: 0.2s;">
+        <i class="fas fa-bullhorn stat-icon" style="color: var(--accent)"></i>
+        <div class="stat-label">Open Incidents</div>
+        <div class="stat-value">{{ open_count }}</div>
+    </div>
+    <div class="stat-card glass animate-in" style="animation-delay: 0.3s;">
+        <i class="fas fa-circle-check stat-icon" style="color: var(--green)"></i>
+        <div class="stat-label">Resolved</div>
+        <div class="stat-value">{{ resolved_count }}</div>
+    </div>
+    <div class="stat-card glass animate-in" style="animation-delay: 0.4s;">
+        <i class="fas fa-triangle-exclamation stat-icon" style="color: var(--accent)"></i>
+        <div class="stat-label">High Priority</div>
+        <div class="stat-value">{{ high_priority }}</div>
+    </div>
+    <div class="stat-card glass animate-in" style="animation-delay: 0.5s;">
+        <i class="fas fa-walking stat-icon" style="color: var(--blue)"></i>
+        <div class="stat-label">Safe Walks</div>
+        <div class="stat-value">{{ active_walks }}</div>
+    </div>
+</div>
+
+<div class="dashboard-grid">
+    <div class="map-area" style="position: relative;">
+        <div class="map-controls">
+            <button class="map-theme-btn active" onclick="setMapTheme('dark', this)">Dark</button>
+            <button class="map-theme-btn" onclick="setMapTheme('satellite', this)">Satellite</button>
+            <button class="map-theme-btn" onclick="toggleHeatmap(this)"><i class="fas fa-fire"></i> Heatmap</button>
+        </div>
+        <div id="map"></div>
+    </div>
+    
+    <div class="chat-area animate-in" style="animation-delay: 0.7s;">
+        <div class="chat-card glass">
+            <div class="chat-header">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <i class="fas fa-comments" style="color: var(--blue); font-size: 1.2rem;"></i>
+                    <div>
+                        <h4 style="font-family: var(--font-head); margin: 0; font-size: 0.95rem;">Messenger</h4>
+                        <div class="chat-status">Community Live</div>
+                    </div>
+                </div>
+            </div>
+            <div class="chat-messages" id="chat-box">
+                {% for msg in chat_messages %}
+                    <div class="message {% if msg.username == current_user.username %}mine{% else %}others{% endif %}">
+                        <div class="msg-avatar">{{ msg.username[0]|upper }}</div>
+                        <div class="msg-content">
+                            <span class="msg-user">{{ msg.username }}</span>
+                            {{ msg.content }}
+                            <span class="msg-time">{{ msg.timestamp.strftime('%H:%M') }}</span>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chat-input" placeholder="Message the community..." style="flex: 1; border-radius: 20px; padding: 10px 18px; background: var(--bg);">
+                <button id="send-chat" class="btn btn-primary" style="border-radius: 50%; width: 42px; height: 42px; padding: 0; justify-content: center; flex-shrink: 0;">
+                    <i class="fas fa-paper-plane"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- Safety Leaderboard -->
+        <div class="glass animate-in" style="margin-top: 24px; padding: 24px; border-radius: 20px; animation-delay: 0.8s;">
+            <h4 style="font-family: var(--font-head); margin-bottom: 15px; font-size: 0.9rem;"><i class="fas fa-medal" style="color: var(--accent2)"></i> Safety Heroes</h4>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                {% for hero in top_heroes %}
+                <div style="display: flex; align-items: center; justify-content: space-between;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <div class="friend-avatar" style="width: 30px; height: 30px; font-size: 0.6rem; background: var(--card2)">{{ hero.username[0]|upper }}</div>
+                        <span style="font-size: 0.8rem; font-weight: 600;">{{ hero.username }}</span>
+                        {% if hero.is_verified %}
+                            <i class="fas fa-circle-check" style="color: var(--blue); font-size: 0.7rem;"></i>
+                        {% endif %}
+                    </div>
+                    <span style="font-size: 0.7rem; color: var(--green); font-weight: 800;">{{ hero.safety_score }} pts</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Panic Button -->
+<button class="panic-btn" id="panic-trigger">
+    <i class="fas fa-skull-crossbones"></i>
+    <span>Panic</span>
+</button>
+
+<!-- Radius Alert Popup -->
+<div class="radius-popup" id="radius-alert">
+    <i class="fas fa-bell fa-shake" style="font-size: 1.5rem;"></i>
+    <div>
+        <strong style="display: block;">DANGER NEARBY!</strong>
+        <span id="radius-msg">An incident was reported within 500m of you.</span>
+    </div>
+</div>
+
+<div class="incident-list-header animate-in" style="animation-delay: 0.8s;">
+    <div>
+        <h3 style="font-family: var(--font-head); font-weight: 700;">Recent Incidents</h3>
+        <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <button class="btn btn-secondary btn-sm filter-btn active" onclick="filterIncidents('all', this)">All</button>
+            <button class="btn btn-secondary btn-sm filter-btn" onclick="filterIncidents('theft', this)">Theft</button>
+            <button class="btn btn-secondary btn-sm filter-btn" onclick="filterIncidents('assault', this)">Assault</button>
+            <button class="btn btn-secondary btn-sm filter-btn" onclick="filterIncidents('fire', this)">Fire</button>
+        </div>
+    </div>
+    <a href="{{ url_for('report') }}" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> New Report</a>
+</div>
+
+<div class="card glass animate-in" style="animation-delay: 0.9s;">
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Incident</th>
+                    <th>Category</th>
+                    <th>Location</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Time</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for incident in incidents %}
+                <tr class="incident-row" data-category="{{ incident.category }}">
+                    <td style="font-weight: 600;">
+                        {{ incident.title }}
+                        {% if incident.ai_alert %}
+                            <div class="ai-banner"><i class="fas fa-robot"></i> {{ incident.ai_alert }}</div>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge badge-{{ incident.category }}">{{ incident.category }}</span></td>
+                    <td>{{ incident.location }}</td>
+                    <td><span class="badge badge-{{ incident.priority }}">{{ incident.priority }}</span></td>
+                    <td><span class="badge badge-{{ incident.status }}">{{ incident.status }}</span></td>
+                    <td style="color: var(--muted); font-size: 0.75rem;">{{ incident.timestamp.strftime('%H:%M, %d %b') }}</td>
+                    <td>
+                        <div style="display: flex; gap: 5px;">
+                            <a href="{{ url_for('incident_detail', id=incident.id) }}" class="btn btn-secondary btn-sm">Details</a>
+                            <button onclick="confirmIncident({{ incident.id }}, this)" class="btn btn-green btn-sm" title="Confirm this report" {% if incident.reported_by == current_user.id %}disabled{% endif %}>
+                                <i class="fas fa-check"></i> <span class="conf-count">{{ incident.confirmations|length }}</span>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" style="text-align: center; padding: 40px; color: var(--muted);">No incidents reported yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://leaflet.github.io/Leaflet.heat/dist/leaflet-heat.js"></script>
+<script>
+    function filterIncidents(category, btn) {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        
+        document.querySelectorAll('.incident-row').forEach(row => {
+            if (category === 'all' || row.dataset.category === category) {
+                row.style.display = '';
+            } else {
+                row.style.display = 'none';
+            }
+        });
+    }
+
+    var map = L.map('map').setView([5.6037, -0.1870], 13);
+    var markers = L.layerGroup().addTo(map);
+    var heatLayer = null;
+
+    var darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; CARTO'
+    }).addTo(map);
+
+    var satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EBP, and the GIS User Community'
+    });
+
+    var baseMaps = {
+        "Dark View": darkLayer,
+        "Satellite View": satelliteLayer
+    };
+
+    L.control.layers(baseMaps).addTo(map);
+
+    function locateMe() {
+        map.locate({setView: true, maxZoom: 16, enableHighAccuracy: true});
+    }
+
+    map.on('locationerror', function(e) {
+        console.log("Location failed: " + e.message);
+        // Fallback: Use home address coordinates or center of community if possible
+    });
+
+    map.on('locationfound', function(e) {
+        L.circle(e.latlng, e.accuracy / 2).addTo(map);
+    });
+
+    function loadIncidents(showHeat = false) {
+        fetch('/api/incidents')
+            .then(res => res.json())
+            .then(data => {
+                markers.clearLayers();
+                if (heatLayer) map.removeLayer(heatLayer);
+                
+                if (showHeat) {
+                    var heatPoints = data.map(i => [i.lat, i.lng, 0.5]);
+                    heatLayer = L.heatLayer(heatPoints, {radius: 25, blur: 15, maxZoom: 17}).addTo(map);
+                } else {
+                    data.forEach(inc => {
+                        const color = inc.priority === 'high' ? '#e94560' : (inc.priority === 'medium' ? '#f5a623' : '#2ecc71');
+                        L.circleMarker([inc.lat, inc.lng], {
+                            radius: 8, fillColor: color, color: "#fff", weight: 1, opacity: 1, fillOpacity: 0.8
+                        }).addTo(markers)
+                        .bindPopup(`<div style="color: #333"><strong style="color: ${color}">${inc.title}</strong><br><a href="/incident/${inc.id}">View Details</a></div>`);
+                    });
+                }
+            });
+    }
+
+    loadIncidents();
+    // Auto-locate user on startup
+    locateMe();
+
+    // ─── Radius Alerts & Distance Logic ──────────────────────────────────────
+    let userLat, userLng;
+    map.on('locationfound', function(e) {
+        userLat = e.latlng.lat;
+        userLng = e.latlng.lng;
+        L.circle(e.latlng, e.accuracy / 2).addTo(map);
+    });
+
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371e3; // metres
+        const φ1 = lat1 * Math.PI/180;
+        const φ2 = lat2 * Math.PI/180;
+        const Δφ = (lat2-lat1) * Math.PI/180;
+        const Δλ = (lon2-lon1) * Math.PI/180;
+        const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                  Math.cos(φ1) * Math.cos(φ2) *
+                  Math.sin(Δλ/2) * Math.sin(Δλ/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        return R * c; // in metres
+    }
+
+    // Custom listener for Radius Alerts (reusing base.html's socket)
+    socket.on('new_alert', function(data) {
+        if (data.lat && data.lng && userLat && userLng) {
+            const dist = getDistance(userLat, userLng, data.lat, data.lng);
+            if (dist < 500) { // 500 meters
+                const popup = document.getElementById('radius-alert');
+                document.getElementById('radius-msg').innerText = `Danger reported only ${Math.round(dist)}m away!`;
+                popup.style.display = 'flex';
+                // Play emergency sound if you want, or just show popup
+                setTimeout(() => { popup.style.display = 'none'; }, 8000);
+            }
+        }
+        loadIncidents(); // Refresh map markers
+    });
+
+    // ─── Panic Button Logic (Upgraded) ───────────────────────────────────────
+    document.getElementById('panic-trigger').addEventListener('click', function() {
+        const triggerPanic = () => {
+            if (confirm("🚨 EMERGENCY: Are you sure you want to broadcast a PANIC ALERT to the entire community?")) {
+                fetch('/api/panic', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({lat: userLat, lng: userLng})
+                }).then(res => res.json()).then(data => {
+                    alert("PANIC BROADCAST SENT. Help is being notified.");
+                });
+            }
+        };
+
+        if (!userLat || !userLng) {
+            // Try to find location one more time
+            alert("Detecting your location... please wait a second and click again.");
+            locateMe();
+            return;
+        }
+        
+        triggerPanic();
+    });
+
+    // ─── Community Heatmap ───────────────────────────────────────────────────
+    let heatmapLayer = null;
+    function toggleHeatmap(btn) {
+        if (heatmapLayer) {
+            map.removeLayer(heatmapLayer);
+            heatmapLayer = null;
+            btn.classList.remove('active');
+        } else {
+            fetch('/api/incidents')
+                .then(res => res.json())
+                .then(data => {
+                    const points = data.map(i => [i.lat, i.lng, 0.5]); // Lat, Lng, Intensity
+                    heatmapLayer = L.heatLayer(points, {radius: 25, blur: 15, maxZoom: 17}).addTo(map);
+                    btn.classList.add('active');
+                });
+        }
+    }
+
+    // ─── Map Theme Switcher ────────────────────────────────────────────────
+    function setMapTheme(theme, btn) {
+        document.querySelectorAll('.map-theme-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (theme === 'dark') {
+            map.removeLayer(satelliteLayer);
+            darkLayer.addTo(map);
+        } else {
+            map.removeLayer(darkLayer);
+            satelliteLayer.addTo(map);
+        }
+    }
+
+    // ─── Deep Detail: Live Safe-Walk Tracking ────────────────────────────────
+    const friendMarkers = {};
+    function updateFriendWalks() {
+        fetch('/api/friend_walks')
+            .then(res => res.json())
+            .then(walks => {
+                // Clear old markers not in current list
+                const currentFriends = walks.map(w => w.username);
+                Object.keys(friendMarkers).forEach(u => {
+                    if (!currentFriends.includes(u)) {
+                        map.removeLayer(friendMarkers[u]);
+                        delete friendMarkers[u];
+                    }
+                });
+
+                walks.forEach(w => {
+                    if (w.lat && w.lng) {
+                        if (friendMarkers[w.username]) {
+                            friendMarkers[w.username].setLatLng([w.lat, w.lng]);
+                        } else {
+                            friendMarkers[w.username] = L.marker([w.lat, w.lng], {
+                                icon: L.divIcon({
+                                    className: 'friend-dot',
+                                    html: `<div style="background:var(--blue); width:12px; height:12px; border-radius:50%; border:2px solid white; box-shadow:0 0 10px var(--blue);"></div><span style="font-size:0.6rem; background:rgba(0,0,0,0.5); padding:2px 4px; border-radius:4px; position:absolute; top:-20px; white-space:nowrap;">${w.username} walking...</span>`
+                                })
+                            }).addTo(map);
+                        }
+                    }
+                });
+            });
+    }
+    setInterval(updateFriendWalks, 10000);
+
+    // ─── Messenger: Typing Indicators ────────────────────────────────────────
+    const typingIndicator = document.createElement('div');
+    typingIndicator.id = 'typing-status';
+    typingIndicator.style = 'font-size:0.7rem; color:var(--muted); padding:0 20px; display:none;';
+    chatBox.parentElement.insertBefore(typingIndicator, chatBox.nextSibling);
+
+    let typingTimer;
+    chatInput.addEventListener('input', () => {
+        socket.emit('typing', {receiver_id: 'public'}); // Simplified for public chat
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => {
+            socket.emit('stop_typing', {receiver_id: 'public'});
+        }, 2000);
+    });
+
+    socket.on('user_typing', (data) => {
+        if (data.username !== "{{ current_user.username }}") {
+            typingIndicator.innerText = `${data.username} is typing...`;
+            typingIndicator.style.display = 'block';
+        }
+    });
+
+    socket.on('user_stop_typing', (data) => {
+        typingIndicator.style.display = 'none';
+    });
+    const chatInput = document.getElementById('chat-input');
+    const chatBox = document.getElementById('chat-box');
+    const sendBtn = document.getElementById('send-chat');
+
+    function scrollToBottom() {
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+    scrollToBottom();
+
+    sendBtn.addEventListener('click', () => {
+        const msg = chatInput.value.trim();
+        if (msg) {
+            socket.emit('send_chat', {message: msg});
+            chatInput.value = '';
+        }
+    });
+
+    chatInput.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') sendBtn.click();
+    });
+
+    socket.on('new_chat', function(data) {
+        const msgDiv = document.createElement('div');
+        const isMine = data.username === "{{ current_user.username }}";
+        msgDiv.className = `message ${isMine ? 'mine' : 'others'}`;
+        msgDiv.innerHTML = `
+            <div class="msg-avatar">${data.username[0].toUpperCase()}</div>
+            <div class="msg-content">
+                <span class="msg-user">${data.username}</span>
+                ${data.message}
+                <span class="msg-time">${data.time}</span>
+            </div>
+        `;
+        chatBox.appendChild(msgDiv);
+        scrollToBottom();
+    });
+
+    function confirmIncident(id, btn) {
+        fetch(`/api/incident/${id}/confirm`, {method: 'POST'})
+            .then(res => res.json())
+            .then(data => {
+                if (data.status === 'confirmed') {
+                    btn.querySelector('.conf-count').innerText = data.count;
+                    btn.disabled = true;
+                    confetti({
+                        particleCount: 50,
+                        spread: 30,
+                        origin: { y: 0.9 }
+                    });
+                }
+            });
+    }
+</script>
+<div style="margin-top: -60px; margin-left: 20px; position: relative; z-index: 1000;">
+    <button onclick="loadIncidents(false)" class="btn btn-secondary btn-sm">Markers</button>
+    <button onclick="loadIncidents(true)" class="btn btn-secondary btn-sm">Heatmap</button>
+    <button onclick="locateMe()" class="btn btn-secondary btn-sm"><i class="fas fa-location-arrow"></i> Locate Me</button>
+</div>
+{% endblock %}

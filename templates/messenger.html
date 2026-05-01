@@ -1,0 +1,673 @@
+{% extends "base.html" %}
+
+{% block title %}Messenger — CommSafe{% endblock %}
+
+{% block extra_css %}
+<style>
+    .messenger-container { display: grid; grid-template-columns: 350px 1fr; height: calc(100vh - 150px); background: var(--card); border-radius: 20px; overflow: hidden; border: 1px solid var(--border); }
+    
+    /* Sidebar */
+    .ms-sidebar { border-right: 1px solid var(--border); display: flex; flex-direction: column; background: rgba(255,255,255,0.01); }
+    .ms-search { padding: 20px; border-bottom: 1px solid var(--border); }
+    .ms-tabs { display: flex; padding: 0 10px; border-bottom: 1px solid var(--border); }
+    .ms-tab { padding: 12px; font-size: 0.8rem; font-weight: 700; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; flex: 1; text-align: center; }
+    .ms-tab.active { color: var(--accent); border-color: var(--accent); }
+    .ms-tab i { margin-right: 5px; }
+    
+    .ms-list { flex: 1; overflow-y: auto; }
+    .friend-item { display: flex; align-items: center; gap: 12px; padding: 16px 20px; cursor: pointer; transition: background 0.2s; border-bottom: 1px solid var(--border); }
+    .friend-item:hover { background: rgba(255,255,255,0.03); }
+    .friend-item.active { background: rgba(233, 69, 96, 0.1); border-left: 3px solid var(--accent); }
+    .friend-avatar { width: 45px; height: 45px; border-radius: 50%; background: var(--card2); display: flex; align-items: center; justify-content: center; font-family: var(--font-head); font-weight: 800; color: var(--blue); border: 2px solid var(--border); }
+    .friend-info { flex: 1; }
+    .friend-name { font-weight: 700; font-size: 0.9rem; display: block; }
+    .friend-status { font-size: 0.7rem; color: var(--muted); }
+
+    /* Chat Area */
+    .ms-chat { display: flex; flex-direction: column; background: var(--bg); position: relative; }
+    .ms-chat-header { padding: 15px 25px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .ms-chat-messages { flex: 1; padding: 25px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+    .ms-chat-input { padding: 20px 25px; background: var(--card); border-top: 1px solid var(--border); display: flex; gap: 15px; }
+
+    .msg { max-width: 70%; padding: 12px 16px; border-radius: 18px; font-size: 0.9rem; line-height: 1.5; position: relative; }
+    .msg.received { background: var(--card2); align-self: flex-start; border-bottom-left-radius: 4px; }
+    .msg.sent { background: var(--blue); color: white; align-self: flex-end; border-bottom-right-radius: 4px; }
+    .msg-time { font-size: 0.65rem; opacity: 0.5; margin-top: 5px; display: block; text-align: right; }
+
+    /* Search Results Overlay */
+    .search-results { position: absolute; top: 75px; left: 20px; right: 20px; background: var(--card2); border-radius: 12px; z-index: 100; box-shadow: 0 10px 40px rgba(0,0,0,0.5); border: 1px solid var(--border); display: none; }
+    .search-item { padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+    .search-item:last-child { border-bottom: none; }
+
+    .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--muted); text-align: center; padding: 40px; }
+    .empty-state i { font-size: 4rem; margin-bottom: 20px; opacity: 0.2; }
+
+    /* Call UI */
+    #call-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(13, 15, 26, 0.95); backdrop-filter: blur(20px); z-index: 10000; display: none; flex-direction: column; align-items: center; justify-content: center; color: white; }
+    .call-window { background: var(--card); border: 1px solid var(--border); border-radius: 24px; width: 90%; max-width: 900px; height: 80vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 100px rgba(0,0,0,0.8); position: relative; }
+    .video-grid { flex: 1; display: grid; grid-template-columns: 1fr; background: #000; position: relative; }
+    .video-grid.peer-connected { grid-template-columns: 1fr 1fr; }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .local-video-container { position: absolute; bottom: 20px; right: 20px; width: 200px; height: 150px; border-radius: 12px; overflow: hidden; border: 2px solid var(--accent); z-index: 10; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+    .call-controls { padding: 30px; display: flex; justify-content: center; gap: 20px; background: rgba(21, 24, 40, 0.8); backdrop-filter: blur(10px); }
+    .control-btn { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; transition: all 0.3s; border: none; }
+    .btn-hangup { background: #ff4757; color: white; }
+    .btn-hangup:hover { background: #ff6b81; transform: scale(1.1); }
+    .btn-mute, .btn-video { background: var(--card2); color: white; border: 1px solid var(--border); }
+    .btn-mute.active, .btn-video.active { background: white; color: black; }
+    
+    .incoming-call-toast { position: fixed; top: 30px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--accent); padding: 20px 30px; border-radius: 20px; display: none; align-items: center; gap: 20px; z-index: 10001; box-shadow: 0 20px 50px rgba(0,0,0,0.5); animation: slideDown 0.5s ease; }
+    @keyframes slideDown { from { transform: translate(-50%, -100%); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+    
+    .pulse-call { width: 15px; height: 15px; background: var(--accent); border-radius: 50%; animation: pulse-ring 1.5s infinite; }
+    @keyframes pulse-ring { 0% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(233, 69, 96, 0.7); } 70% { transform: scale(1); box-shadow: 0 0 0 10px rgba(233, 69, 96, 0); } 100% { transform: scale(0.8); box-shadow: 0 0 0 0 rgba(233, 69, 96, 0); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>Community Messenger</h2>
+    <p>Connect privately with verified members of your community</p>
+</div>
+
+<div class="messenger-container">
+    <!-- Sidebar -->
+    <div class="ms-sidebar">
+        <div class="ms-search">
+            <div style="position: relative;">
+                <input type="text" id="user-search" placeholder="Search members..." style="width: 100%; border-radius: 10px; padding: 10px 15px; background: var(--bg); border: 1px solid var(--border);">
+                <div class="search-results" id="search-results"></div>
+            </div>
+        </div>
+        <div class="ms-tabs">
+            <div class="ms-tab active" onclick="toggleTab('friends')"><i class="fas fa-user"></i> Friends</div>
+            <div class="ms-tab" onclick="toggleTab('groups')"><i class="fas fa-users"></i> Groups</div>
+            <div class="ms-tab" onclick="toggleTab('pending')"><i class="fas fa-clock"></i> ({{ requesters|length }})</div>
+        </div>
+        
+        <div class="ms-list" id="friends-list">
+            {% for friend in friends %}
+            <div class="friend-item" onclick="openChat({{ friend.id }}, '{{ friend.username }}')">
+                <div class="friend-avatar">{{ friend.username[0]|upper }}</div>
+                <div class="friend-info">
+                    <span class="friend-name">{{ friend.username }}</span>
+                    <span class="friend-status">Member</span>
+                </div>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <p style="font-size: 0.8rem;">No friends yet. Use search to find neighbors!</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="ms-list" id="pending-list" style="display: none;">
+            {% for req in requesters %}
+            <div class="search-item">
+                <span style="font-weight: 700;">{{ req.username }}</span>
+                <button class="btn btn-primary btn-sm" onclick="acceptFriend({{ req.id }})">Accept</button>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <p style="font-size: 0.8rem;">No pending requests.</p>
+            </div>
+            {% endfor %}
+        </div>
+
+        <div class="ms-list" id="groups-list" style="display: none; padding: 15px;">
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <input type="text" id="new-group-name" placeholder="Group Name..." style="flex:1; padding: 8px;">
+                <button class="btn btn-primary btn-sm" onclick="createGroup()"><i class="fas fa-plus"></i></button>
+            </div>
+            <div id="groups-container"></div>
+        </div>
+    </div>
+
+    <!-- Chat Area -->
+    <div class="ms-chat" id="chat-area">
+        <div class="empty-state">
+            <i class="fas fa-comments"></i>
+            <h3>Select a friend to start chatting</h3>
+            <p>Your messages are private and visible only to you and your friend.</p>
+        </div>
+    </div>
+</div>
+
+<!-- Call Overlay -->
+<div id="call-overlay">
+    <div class="call-window">
+        <div class="video-grid" id="video-grid">
+            <video id="remote-video" autoplay playsinline></video>
+            <div class="local-video-container" id="local-video-wrap">
+                <video id="local-video" autoplay playsinline muted></video>
+            </div>
+            <div id="voice-call-ui" style="display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--bg);">
+                <div class="friend-avatar" id="call-avatar" style="width: 150px; height: 150px; font-size: 3rem; margin-bottom: 20px;">?</div>
+                <h2 id="call-name">Neighbor</h2>
+                <p id="call-status" style="color: var(--muted); margin-top: 10px;">Voice Calling...</p>
+            </div>
+        </div>
+        <div class="call-controls">
+            <button class="control-btn btn-mute" id="mute-btn" title="Mute/Unmute"><i class="fas fa-microphone"></i></button>
+            <button class="control-btn btn-video" id="video-toggle-btn" title="Toggle Video"><i class="fas fa-video"></i></button>
+            <button class="control-btn btn-hangup" id="hangup-btn" title="End Call"><i class="fas fa-phone-slash"></i></button>
+        </div>
+    </div>
+</div>
+
+<!-- Incoming Call Toast -->
+<div class="incoming-call-toast" id="incoming-call-toast">
+    <div class="pulse-call"></div>
+    <div style="flex: 1;">
+        <div style="font-weight: 800; font-size: 1.1rem;" id="caller-name">Neighbor</div>
+        <div style="font-size: 0.8rem; color: var(--muted);" id="call-type-text">Incoming video call...</div>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <button class="btn btn-green btn-sm" id="accept-call-btn" style="border-radius: 50px; padding: 10px 20px;"><i class="fas fa-phone"></i> Accept</button>
+        <button class="btn btn-primary btn-sm" id="reject-call-btn" style="border-radius: 50px; padding: 10px 20px;"><i class="fas fa-times"></i></button>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let activeFriendId = null;
+
+    function toggleTab(tab) {
+        document.querySelectorAll('.ms-tab').forEach(t => t.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById('friends-list').style.display = 'none';
+        document.getElementById('pending-list').style.display = 'none';
+        document.getElementById('groups-list').style.display = 'none';
+        
+        if (tab === 'friends') {
+            document.getElementById('friends-list').style.display = 'block';
+        } else if (tab === 'pending') {
+            document.getElementById('pending-list').style.display = 'block';
+        } else if (tab === 'groups') {
+            document.getElementById('groups-list').style.display = 'block';
+            loadGroups();
+        }
+    }
+
+    // Search Logic
+    const searchInput = document.getElementById('user-search');
+    const resultsDiv = document.getElementById('search-results');
+
+    searchInput.addEventListener('input', (e) => {
+        const q = e.target.value;
+        if (q.length < 2) {
+            resultsDiv.style.display = 'none';
+            return;
+        }
+
+        fetch(`/api/search_users?q=${q}`)
+            .then(res => res.json())
+            .then(users => {
+                resultsDiv.innerHTML = '';
+                if (users.length > 0) {
+                    users.forEach(u => {
+                        const div = document.createElement('div');
+                        div.className = 'search-item';
+                        div.innerHTML = `
+                            <span>${u.username}</span>
+                            ${u.status === 'none' ? `<button class="btn btn-secondary btn-sm" onclick="addFriend(${u.id})">Add Friend</button>` : `<span style="font-size:0.7rem; color:var(--muted)">${u.status}</span>`}
+                        `;
+                        resultsDiv.appendChild(div);
+                    });
+                    resultsDiv.style.display = 'block';
+                } else {
+                    resultsDiv.style.display = 'none';
+                }
+            });
+    });
+
+    function addFriend(id) {
+        fetch('/api/friend_request', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({friend_id: id})
+        }).then(() => {
+            alert("Friend request sent!");
+            location.reload();
+        });
+    }
+
+    function acceptFriend(id) {
+        fetch('/api/accept_friend', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({requester_id: id})
+        }).then(() => {
+            alert("Friendship accepted!");
+            location.reload();
+        });
+    }
+
+    function openChat(id, name) {
+        activeFriendId = id;
+        document.querySelectorAll('.friend-item').forEach(i => i.classList.remove('active'));
+        event.currentTarget.classList.add('active');
+
+        const chatArea = document.getElementById('chat-area');
+        chatArea.innerHTML = `
+            <div class="ms-chat-header">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div class="friend-avatar" style="width: 35px; height: 35px;">${name[0].toUpperCase()}</div>
+                    <div>
+                        <span style="font-weight: 800; display: block;">${name}</span>
+                        <div style="font-size: 0.65rem; color: var(--green); font-weight: 700;">● Online</div>
+                    </div>
+                </div>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn btn-secondary btn-sm" onclick="initiateCall('voice')" title="Voice Call"><i class="fas fa-phone"></i></button>
+                    <button class="btn btn-primary btn-sm" onclick="initiateCall('video')" title="Video Call"><i class="fas fa-video"></i></button>
+                </div>
+            </div>
+            <div class="ms-chat-messages" id="private-box"></div>
+            <div class="ms-chat-input">
+                <input type="text" id="private-input" placeholder="Type a message..." style="flex: 1; border-radius: 12px; padding: 12px 18px; background: var(--bg);">
+                <button class="btn btn-primary" id="send-private" style="border-radius: 12px;">Send <i class="fas fa-paper-plane"></i></button>
+            </div>
+        `;
+
+        // Check for media support
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            const warning = document.createElement('div');
+            warning.className = 'glass';
+            warning.style = 'padding: 10px; color: var(--accent); font-size: 0.75rem; text-align: center; border-radius: 0;';
+            warning.innerHTML = '<i class="fas fa-lock"></i> Calls unavailable: HTTPS connection required.';
+            chatArea.insertBefore(warning, chatArea.children[1]);
+        }
+
+        loadMessages(id);
+
+        document.getElementById('send-private').onclick = sendPrivate;
+        document.getElementById('private-input').onkeypress = (e) => { if(e.key === 'Enter') sendPrivate(); };
+    }
+
+    function loadMessages(id) {
+        fetch(`/api/private_messages/${id}`)
+            .then(res => res.json())
+            .then(msgs => {
+                const box = document.getElementById('private-box');
+                box.innerHTML = '';
+                msgs.forEach(m => {
+                    const div = document.createElement('div');
+                    div.className = `msg ${m.sender_id == {{ current_user.id }} ? 'sent' : 'received'}`;
+                    div.innerHTML = `${m.content} <span class="msg-time">${m.time}</span>`;
+                    box.appendChild(div);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+    }
+
+    function sendPrivate() {
+        const input = document.getElementById('private-input');
+        const msg = input.value.trim();
+        if (msg && activeFriendId) {
+            socket.emit('private_msg', {receiver_id: activeFriendId, message: msg});
+            input.value = '';
+        }
+    }
+
+    socket.on('new_private_msg', function(data) {
+        // If we are currently chatting with this person
+        if ((data.sender_id == activeFriendId && data.receiver_id == {{ current_user.id }}) || 
+            (data.sender_id == {{ current_user.id }} && receiver_id == activeFriendId)) {
+            
+            const box = document.getElementById('private-box');
+            if (!box) return; // Not in private chat
+            const div = document.createElement('div');
+            div.className = `msg ${data.sender_id == {{ current_user.id }} ? 'sent' : 'received'}`;
+            div.innerHTML = `${data.content} <span class="msg-time">${data.time}</span>`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        } else if (data.receiver_id == {{ current_user.id }}) {
+            // Toast notification for background message
+            showNotification(`New message from neighbor!`);
+        }
+    });
+
+    // ─── Group Chat Logic ───────────────────────────────────────────────────
+    let activeGroupId = null;
+
+    function loadGroups() {
+        fetch('/api/groups')
+            .then(res => res.json())
+            .then(data => {
+                const container = document.getElementById('groups-container');
+                container.innerHTML = '';
+                
+                // My Groups
+                if (data.my_groups.length > 0) {
+                    const h = document.createElement('div');
+                    h.style = "font-size: 0.7rem; color: var(--muted); text-transform: uppercase; margin-bottom: 10px;";
+                    h.innerText = "My Groups";
+                    container.appendChild(h);
+                    
+                    data.my_groups.forEach(g => {
+                        const div = document.createElement('div');
+                        div.className = 'friend-item';
+                        div.innerHTML = `
+                            <div class="friend-avatar" style="background: var(--blue); color: white;">${g.name[0]}</div>
+                            <div class="friend-info"><span class="friend-name">${g.name}</span></div>
+                        `;
+                        div.onclick = () => openGroupChat(g.id, g.name);
+                        container.appendChild(div);
+                    });
+                }
+
+                // Discover Groups
+                const discovery = data.all_groups.filter(ag => !data.my_groups.find(mg => mg.id === ag.id));
+                if (discovery.length > 0) {
+                    const h = document.createElement('div');
+                    h.style = "font-size: 0.7rem; color: var(--muted); text-transform: uppercase; margin-top: 20px; margin-bottom: 10px;";
+                    h.innerText = "Discover Groups";
+                    container.appendChild(h);
+                    
+                    discovery.forEach(g => {
+                        const div = document.createElement('div');
+                        div.className = 'friend-item';
+                        div.innerHTML = `
+                            <div class="friend-avatar">${g.name[0]}</div>
+                            <div class="friend-info"><span class="friend-name">${g.name}</span></div>
+                            <button class="btn btn-secondary btn-sm" onclick="joinGroup(${g.id})">Join</button>
+                        `;
+                        container.appendChild(div);
+                    });
+                }
+            });
+    }
+
+    function createGroup() {
+        const name = document.getElementById('new-group-name').value;
+        if (!name) return;
+        fetch('/api/groups', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name})
+        }).then(() => {
+            document.getElementById('new-group-name').value = '';
+            loadGroups();
+        });
+    }
+
+    function joinGroup(id) {
+        fetch(`/api/groups/${id}/join`, {method: 'POST'})
+            .then(() => loadGroups());
+    }
+
+    function openGroupChat(id, name) {
+        activeFriendId = null;
+        activeGroupId = id;
+        document.querySelectorAll('.friend-item').forEach(i => i.classList.remove('active'));
+        
+        const chatArea = document.getElementById('chat-area');
+        chatArea.innerHTML = `
+            <div class="ms-chat-header">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <div class="friend-avatar" style="width: 35px; height: 35px; background: var(--blue); color: white;">${name[0].toUpperCase()}</div>
+                    <div>
+                        <span style="font-weight: 800; display: block;">${name} (Group)</span>
+                        <div style="font-size: 0.65rem; color: var(--muted);">Coordination Group</div>
+                    </div>
+                </div>
+            </div>
+            <div class="ms-chat-messages" id="group-box"></div>
+            <div class="ms-chat-input">
+                <input type="text" id="group-input" placeholder="Message group..." style="flex: 1; border-radius: 12px; padding: 12px 18px; background: var(--bg);">
+                <button class="btn btn-primary" id="send-group" style="border-radius: 12px;">Send <i class="fas fa-paper-plane"></i></button>
+            </div>
+        `;
+
+        loadGroupMessages(id);
+        document.getElementById('send-group').onclick = sendGroupMsg;
+        document.getElementById('group-input').onkeypress = (e) => { if(e.key === 'Enter') sendGroupMsg(); };
+    }
+
+    function loadGroupMessages(id) {
+        fetch(`/api/groups/${id}/messages`)
+            .then(res => res.json())
+            .then(msgs => {
+                const box = document.getElementById('group-box');
+                box.innerHTML = '';
+                msgs.forEach(m => {
+                    const div = document.createElement('div');
+                    div.className = `msg ${m.user_id == {{ current_user.id }} ? 'sent' : 'received'}`;
+                    div.innerHTML = `<span style="font-size:0.6rem; display:block; font-weight:800; color:var(--accent);">${m.username}</span> ${m.content} <span class="msg-time">${m.time}</span>`;
+                    box.appendChild(div);
+                });
+                box.scrollTop = box.scrollHeight;
+            });
+    }
+
+    function sendGroupMsg() {
+        const input = document.getElementById('group-input');
+        const msg = input.value.trim();
+        if (msg && activeGroupId) {
+            socket.emit('group_msg', {group_id: activeGroupId, message: msg});
+            input.value = '';
+        }
+    }
+
+    socket.on('new_group_msg', function(data) {
+        if (data.group_id == activeGroupId) {
+            const box = document.getElementById('group-box');
+            if (!box) return;
+            const div = document.createElement('div');
+            div.className = `msg ${data.user_id == {{ current_user.id }} ? 'sent' : 'received'}`;
+            div.innerHTML = `<span style="font-size:0.6rem; display:block; font-weight:800; color:var(--accent);">${data.username}</span> ${data.content} <span class="msg-time">${data.time}</span>`;
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+    });
+    // ─── WebRTC Logic ───────────────────────────────────────────────────────
+    let localStream;
+    let peerConnection;
+    let callType = null;
+    let isCaller = false;
+    let otherParticipantId = null;
+
+    const iceServers = {
+        iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+    };
+
+    const callOverlay = document.getElementById('call-overlay');
+    const incomingToast = document.getElementById('incoming-call-toast');
+    const remoteVideo = document.getElementById('remote-video');
+    const localVideo = document.getElementById('local-video');
+    const voiceUI = document.getElementById('voice-call-ui');
+
+    async function initiateCall(type) {
+        if (!activeFriendId) return;
+        callType = type;
+        isCaller = true;
+        otherParticipantId = activeFriendId;
+        
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+                video: type === 'video',
+                audio: true
+            });
+            localVideo.srcObject = localStream;
+            
+            showCallUI(type, "Calling Neighbor...");
+            
+            peerConnection = createPeerConnection();
+            localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+            
+            const offer = await peerConnection.createOffer();
+            await peerConnection.setLocalDescription(offer);
+            
+            socket.emit('call_user', {
+                userToCall: activeFriendId,
+                signalData: offer,
+                type: type
+            });
+            
+        } catch (err) {
+            console.error("Media Error:", err);
+            alert("Could not access camera/microphone. Please ensure you are on HTTPS.");
+        }
+    }
+
+    function createPeerConnection() {
+        const pc = new RTCPeerConnection(iceServers);
+        
+        pc.onicecandidate = (event) => {
+            if (event.candidate) {
+                socket.emit('ice_candidate', {
+                    target: otherParticipantId,
+                    candidate: event.candidate
+                });
+            }
+        };
+
+        pc.ontrack = (event) => {
+            remoteVideo.srcObject = event.streams[0];
+            document.getElementById('video-grid').classList.add('peer-connected');
+            if (callType === 'voice') {
+                document.getElementById('call-status').innerText = "Connected";
+            }
+        };
+
+        pc.onconnectionstatechange = () => {
+            if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
+                endCall();
+            }
+        };
+
+        return pc;
+    }
+
+    function showCallUI(type, statusText) {
+        callOverlay.style.display = 'flex';
+        document.getElementById('call-name').innerText = isCaller ? "Neighbor" : document.getElementById('caller-name').innerText;
+        document.getElementById('call-status').innerText = statusText;
+        
+        if (type === 'voice') {
+            voiceUI.style.display = 'flex';
+            document.getElementById('local-video-wrap').style.display = 'none';
+        } else {
+            voiceUI.style.display = 'none';
+            document.getElementById('local-video-wrap').style.display = 'block';
+        }
+    }
+
+    // Socket Listeners for Signaling
+    socket.on('call_made', async (data) => {
+        if (peerConnection) return; // Already in a call
+        
+        otherParticipantId = data.from;
+        callType = data.type;
+        
+        document.getElementById('caller-name').innerText = data.name;
+        document.getElementById('call-type-text').innerText = `Incoming ${data.type} call...`;
+        incomingToast.style.display = 'flex';
+        
+        // Store offer data globally for acceptance
+        window.pendingOffer = data.signal;
+    });
+
+    document.getElementById('accept-call-btn').onclick = async () => {
+        incomingToast.style.display = 'none';
+        isCaller = false;
+        
+        try {
+            localStream = await navigator.mediaDevices.getUserMedia({
+                video: callType === 'video',
+                audio: true
+            });
+            localVideo.srcObject = localStream;
+            
+            showCallUI(callType, "Connecting...");
+            
+            peerConnection = createPeerConnection();
+            localStream.getTracks().forEach(track => peerConnection.addTrack(track, localStream));
+            
+            await peerConnection.setRemoteDescription(new RTCSessionDescription(window.pendingOffer));
+            const answer = await peerConnection.createAnswer();
+            await peerConnection.setLocalDescription(answer);
+            
+            socket.emit('answer_call', {
+                signal: answer,
+                to: otherParticipantId
+            });
+            
+        } catch (err) {
+            console.error("Accept Error:", err);
+            socket.emit('end_call', {to: otherParticipantId});
+        }
+    };
+
+    document.getElementById('reject-call-btn').onclick = () => {
+        incomingToast.style.display = 'none';
+        socket.emit('end_call', {to: otherParticipantId});
+        window.pendingOffer = null;
+    };
+
+    socket.on('call_answered', async (data) => {
+        await peerConnection.setRemoteDescription(new RTCSessionDescription(data.signal));
+        document.getElementById('call-status').innerText = "Connecting...";
+    });
+
+    socket.on('ice_candidate', async (data) => {
+        if (peerConnection) {
+            try {
+                await peerConnection.addIceCandidate(new RTCIceCandidate(data.candidate));
+            } catch (e) {
+                console.error("Error adding ice candidate", e);
+            }
+        }
+    });
+
+    socket.on('call_ended', () => {
+        endCall();
+    });
+
+    function endCall() {
+        if (localStream) {
+            localStream.getTracks().forEach(track => track.stop());
+        }
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+        }
+        callOverlay.style.display = 'none';
+        incomingToast.style.display = 'none';
+        remoteVideo.srcObject = null;
+        localVideo.srcObject = null;
+        document.getElementById('video-grid').classList.remove('peer-connected');
+        otherParticipantId = null;
+    }
+
+    document.getElementById('hangup-btn').onclick = () => {
+        if (otherParticipantId) {
+            socket.emit('end_call', {to: otherParticipantId});
+        }
+        endCall();
+    };
+
+    document.getElementById('mute-btn').onclick = function() {
+        const audioTrack = localStream.getAudioTracks()[0];
+        if (audioTrack) {
+            audioTrack.enabled = !audioTrack.enabled;
+            this.classList.toggle('active');
+            this.innerHTML = audioTrack.enabled ? '<i class="fas fa-microphone"></i>' : '<i class="fas fa-microphone-slash"></i>';
+        }
+    };
+
+    document.getElementById('video-toggle-btn').onclick = function() {
+        const videoTrack = localStream.getVideoTracks()[0];
+        if (videoTrack) {
+            videoTrack.enabled = !videoTrack.enabled;
+            this.classList.toggle('active');
+            this.innerHTML = videoTrack.enabled ? '<i class="fas fa-video"></i>' : '<i class="fas fa-video-slash"></i>';
+        }
+    };
+</script>
+{% endblock %}

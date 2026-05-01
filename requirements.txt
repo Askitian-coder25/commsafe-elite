@@ -1,0 +1,16 @@
+flask
+flask-login
+flask-socketio
+flask-sqlalchemy
+python-dotenv
+reportlab
+requests
+werkzeug
+authlib
+flask-mail
+flask-apscheduler
+email-validator
+gunicorn
+eventlet
+pywin32
+winshell

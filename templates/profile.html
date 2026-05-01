@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}My Profile — CommSafe{% endblock %}
+
+{% block extra_css %}
+<style>
+    .profile-container { max-width: 800px; margin: 0 auto; }
+    .profile-header { display: flex; align-items: center; gap: 24px; margin-bottom: 32px; padding: 20px; background: var(--card2); border-radius: 20px; border: 1px solid var(--border); }
+    .avatar-placeholder { width: 80px; height: 80px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 2rem; font-family: var(--font-head); font-weight: 800; color: white; }
+    .profile-info h3 { font-family: var(--font-head); font-size: 1.4rem; font-weight: 800; }
+    .profile-info p { color: var(--muted); font-size: 0.9rem; }
+    .section-title { font-family: var(--font-head); font-size: 1.1rem; font-weight: 700; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+    .section-title i { color: var(--accent); font-size: 0.9rem; }
+    .stat-badge { background: var(--bg); border: 1px solid var(--border); padding: 8px 15px; border-radius: 12px; text-align: center; }
+    .stat-badge .val { display: block; font-size: 1.1rem; font-weight: 800; color: var(--accent); }
+    .stat-badge .lab { font-size: 0.6rem; text-transform: uppercase; color: var(--muted); letter-spacing: 1px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="profile-container">
+    <div class="page-header">
+        <h2>Account Settings</h2>
+        <p>Manage your personal information and security</p>
+    </div>
+
+    <div class="profile-header">
+        {% if current_user.profile_pic %}
+            <img src="{{ url_for('static', filename='uploads/' + current_user.profile_pic) }}" class="profile-avatar" style="width: 80px; height: 80px;">
+        {% else %}
+            <div class="avatar-placeholder">
+                {{ current_user.username[0].upper() }}
+            </div>
+        {% endif %}
+        <div class="profile-info">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <h3>{{ current_user.full_name or current_user.username }}</h3>
+                {% if current_user.is_verified %}
+                    <i class="fas fa-circle-check" style="color: var(--blue);" title="Verified Member"></i>
+                {% endif %}
+            </div>
+            <p>Member since {{ current_user.joined.strftime('%B %Y') }} • <span class="role-badge">{{ current_user.role }}</span></p>
+        </div>
+        <div style="margin-left: auto; display: flex; gap: 12px;">
+            <div class="stat-badge glass">
+                <span class="val">{{ current_user.safety_score }}</span>
+                <span class="lab">Reputation</span>
+            </div>
+            <div class="stat-badge glass">
+                <span class="val">{{ current_user.incidents|length }}</span>
+                <span class="lab">Reports</span>
+            </div>
+        </div>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data">
+        <div class="card" style="margin-bottom: 24px;">
+            <div class="section-title"><i class="fas fa-camera"></i> Profile Picture</div>
+            <div class="form-group">
+                <input type="file" name="profile_pic" accept="image/*">
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 24px;">
+            <div class="section-title"><i class="fas fa-user"></i> Personal Information</div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" value="{{ current_user.username }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input type="text" id="full_name" name="full_name" value="{{ current_user.full_name or '' }}" required>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="phone">Phone Number</label>
+                    <input type="tel" id="phone" name="phone" value="{{ current_user.phone or '' }}" required>
+                </div>
+                <div class="form-group">
+                    <label for="address">Residential Address</label>
+                    <input type="text" id="address" name="address" value="{{ current_user.address or '' }}" required>
+                </div>
+            </div>
+        </div>
+
+        <div class="card glass" style="margin-bottom: 32px;">
+            <div class="section-title"><i class="fas fa-lock"></i> Security</div>
+            <div class="form-group">
+                <label for="password">New Password (leave blank to keep current)</label>
+                <input type="password" id="password" name="password" placeholder="••••••••">
+            </div>
+        </div>
+    </form>
+
+    <!-- Feature 11: Emergency Contact Manager -->
+    <div class="card glass" style="margin-bottom: 24px;">
+        <div class="section-title"><i class="fas fa-phone-flip"></i> Emergency Contacts (Max 3)</div>
+        <div id="contact-list" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+            {% for contact in current_user.emergency_contacts %}
+            <div style="display: flex; justify-content: space-between; align-items: center; background: var(--bg); padding: 12px 18px; border-radius: 12px;">
+                <div>
+                    <div style="font-weight: 700;">{{ contact.name }}</div>
+                    <div style="font-size: 0.8rem; color: var(--muted);">{{ contact.phone }}</div>
+                </div>
+                <button onclick="deleteContact({{ contact.id }})" class="btn btn-secondary btn-sm" style="color: var(--accent);"><i class="fas fa-trash"></i></button>
+            </div>
+            {% endfor %}
+        </div>
+        {% if current_user.emergency_contacts|length < 3 %}
+        <div style="display: flex; gap: 10px;">
+            <input type="text" id="ec-name" placeholder="Contact Name" style="flex: 1;">
+            <input type="tel" id="ec-phone" placeholder="Phone Number" style="flex: 1;">
+            <button onclick="addContact()" class="btn btn-secondary"><i class="fas fa-plus"></i></button>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Feature 4: ID Verification -->
+    <div class="card glass" style="margin-bottom: 32px;">
+        <div class="section-title"><i class="fas fa-id-card"></i> Member Verification</div>
+        {% if current_user.id_status == 'none' %}
+            <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 15px;">Verify your account by uploading a clear photo of your Ghana Card or Student ID.</p>
+            <form action="{{ url_for('upload_id') }}" method="POST" enctype="multipart/form-data" style="display: flex; gap: 12px; align-items: center;">
+                <input type="file" name="id_photo" accept="image/*" required>
+                <button type="submit" class="btn btn-secondary">Upload ID</button>
+            </form>
+        {% elif current_user.id_status == 'pending' %}
+            <div class="alert alert-info" style="margin: 0;"><i class="fas fa-clock"></i> ID verification is pending approval by admin.</div>
+        {% elif current_user.id_status == 'approved' %}
+            <div class="alert alert-success" style="margin: 0;"><i class="fas fa-check-circle"></i> Your ID has been verified! You now have a verified badge.</div>
+        {% elif current_user.id_status == 'rejected' %}
+            <div class="alert alert-danger" style="margin: 0;"><i class="fas fa-circle-xmark"></i> ID rejected. Please upload a clearer photo.</div>
+            <form action="{{ url_for('upload_id') }}" method="POST" enctype="multipart/form-data" style="display: flex; gap: 12px; align-items: center; margin-top: 15px;">
+                <input type="file" name="id_photo" accept="image/*" required>
+                <button type="submit" class="btn btn-secondary">Retry Upload</button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    function addContact() {
+        const name = document.getElementById('ec-name').value;
+        const phone = document.getElementById('ec-phone').value;
+        if (!name || !phone) return;
+        
+        fetch('/api/emergency_contacts', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name, phone})
+        }).then(res => res.json()).then(data => location.reload());
+    }
+
+    function deleteContact(id) {
+        fetch(`/api/emergency_contacts/${id}`, { method: 'DELETE' })
+            .then(res => res.json()).then(data => location.reload());
+    }
+</script>
+{% endblock %}

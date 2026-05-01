@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}Page Not Found — CommSafe{% endblock %}
+
+{% block content %}
+<div class="glass animate-in" style="text-align: center; padding: 100px 40px; border-radius: 30px; max-width: 600px; margin: 80px auto;">
+    <div style="font-size: 6rem; opacity: 0.1; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-weight: 900; z-index: -1;">404</div>
+    <i class="fas fa-ghost fa-bounce" style="font-size: 5rem; color: var(--blue); margin-bottom: 30px;"></i>
+    <h2 style="font-family: var(--font-head); font-size: 1.8rem; font-weight: 800; margin-bottom: 15px;">Page Not Found</h2>
+    <p style="margin-bottom: 40px; color: var(--muted); line-height: 1.6;">The page you're looking for doesn't exist. Maybe it was moved, or maybe it's lurking in the shadows.</p>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-primary" style="padding: 12px 30px; border-radius: 50px;">
+        Return to Home <i class="fas fa-house"></i>
+    </a>
+</div>
+{% endblock %}

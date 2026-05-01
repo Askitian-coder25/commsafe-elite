@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+
+{% block title %}Safe Walk — CommSafe{% endblock %}
+
+{% block extra_css %}
+<style>
+    .walk-card { max-width: 500px; margin: 40px auto; text-align: center; }
+    .timer { font-family: var(--font-head); font-size: 3rem; font-weight: 800; color: var(--accent); margin: 20px 0; }
+    .pulse-ring { width: 120px; height: 120px; border-radius: 50%; background: rgba(233, 69, 96, 0.2); display: flex; align-items: center; justify-content: center; margin: 0 auto 30px; position: relative; }
+    .pulse-ring i { font-size: 2.5rem; color: var(--accent); z-index: 2; }
+    .pulse-ring::before { content: ''; position: absolute; width: 100%; height: 100%; border: 2px solid var(--accent); border-radius: 50%; animation: ripple 1.5s infinite; }
+    @keyframes ripple { from { transform: scale(1); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="text-align: center;">
+    <h2>Safe Walk Monitor</h2>
+    <p>Walking home alone? Let the community keep an eye on you.</p>
+</div>
+
+<div class="walk-card card glass animate-in">
+    {% if not walk %}
+    <div style="padding: 20px;">
+        <i class="fas fa-person-walking" style="font-size: 3rem; color: var(--muted); margin-bottom: 20px;"></i>
+        <h3 style="margin-bottom: 24px;">Start a Monitored Walk</h3>
+        <form method="POST">
+            <div class="form-group">
+                <label>Where are you going?</label>
+                <input type="text" name="destination" placeholder="e.g. Block B, Apartment 4" required>
+            </div>
+            <div class="form-group">
+                <label>Estimated walking time (minutes)</label>
+                <select name="duration">
+                    <option value="5">5 minutes</option>
+                    <option value="10">10 minutes</option>
+                    <option value="15" selected>15 minutes</option>
+                    <option value="30">30 minutes</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>Choose a Buddy (Optional)</label>
+                <select name="companion_id">
+                    <option value="">None (Community Tracking Only)</option>
+                    {% for f in friends %}
+                        <option value="{{ f.id }}">{{ f.username }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 14px;">
+                Start Monitoring <i class="fas fa-play"></i>
+            </button>
+        </form>
+    </div>
+    {% else %}
+    <div class="pulse-ring">
+        <i class="fas fa-location-crosshairs"></i>
+    </div>
+    <h3>Monitoring Active</h3>
+    <p style="color: var(--muted); margin-bottom: 10px;">Destination: <strong>{{ walk.destination }}</strong></p>
+    <div class="timer" id="timer">--:--</div>
+    <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 30px;">
+        If you don't check in by the time reaches zero, an emergency SOS alert will be sent to the entire community with your location.
+    </p>
+    <form action="{{ url_for('safewalk_complete') }}" method="POST">
+        <button type="submit" class="btn btn-green" style="width: 100%; justify-content: center; padding: 14px;">
+            I Have Arrived Safely <i class="fas fa-check-circle"></i>
+        </button>
+    </form>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if walk %}
+<script>
+    const endTime = new Date("{{ walk.end_time.strftime('%Y-%m-%dT%H:%M:%SZ') }}").getTime();
+    
+    function updateTimer() {
+        const now = new Date().getTime();
+        const diff = endTime - now;
+        
+        if (diff <= 0) {
+            document.getElementById('timer').innerText = "00:00";
+            document.getElementById('timer').style.color = "red";
+            return;
+        }
+        
+        const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+        const secs = Math.floor((diff % (1000 * 60)) / 1000);
+        document.getElementById('timer').innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    setInterval(updateTimer, 1000);
+    updateTimer();
+
+    // Location Heartbeat
+    function sendHeartbeat(lat, lng) {
+        fetch('/api/safewalk/heartbeat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({lat, lng})
+        }).then(res => res.json()).then(data => {
+            if (data.status === 'alarmed') {
+                alert("EMERGENCY ALERT SENT! Your check-in time expired.");
+            }
+        });
+    }
+
+    if (navigator.geolocation) {
+        setInterval(() => {
+            navigator.geolocation.getCurrentPosition(pos => {
+                sendHeartbeat(pos.coords.latitude, pos.coords.longitude);
+            });
+        }, 10000); // Every 10 seconds
+    }
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{
+  "name": "CommSafe Community Network",
+  "short_name": "CommSafe",
+  "description": "Premium Community Safety & Incident Reporting",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0f1a",
+  "theme_color": "#3b82f6",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/1063/1063376.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

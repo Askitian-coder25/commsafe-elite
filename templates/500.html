@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}System Error — CommSafe{% endblock %}
+
+{% block content %}
+<div class="glass animate-in" style="text-align: center; padding: 100px 40px; border-radius: 30px; max-width: 600px; margin: 80px auto;">
+    <div style="font-size: 6rem; opacity: 0.1; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font-weight: 900; z-index: -1;">500</div>
+    <i class="fas fa-microchip fa-fade" style="font-size: 5rem; color: var(--accent); margin-bottom: 30px;"></i>
+    <h2 style="font-family: var(--font-head); font-size: 1.8rem; font-weight: 800; margin-bottom: 15px;">Internal Server Error</h2>
+    <p style="margin-bottom: 40px; color: var(--muted); line-height: 1.6;">The system encountered an unexpected condition. Don't worry, your data is safe. Our AI is already investigating the issue.</p>
+    <div style="display: flex; gap: 15px; justify-content: center;">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-primary">
+            Back to Safety <i class="fas fa-shield-halved"></i>
+        </a>
+        <button onclick="location.reload()" class="btn btn-secondary">
+            Retry <i class="fas fa-rotate"></i>
+        </button>
+    </div>
+</div>
+{% endblock %}
